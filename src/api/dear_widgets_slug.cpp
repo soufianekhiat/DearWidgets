@@ -6729,12 +6729,30 @@ namespace ImWidgets {
 		if (src->FontLoaderData) { IM_DELETE((SlugLoaderFontData*)src->FontLoaderData); src->FontLoaderData = NULL; }
 	}
 
+#if IMGUI_VERSION_NUM >= 19300
+	// Dear ImGui 1.93 asks a loader for glyph INDICES: a code point is mapped to
+	// an index once, and glyphs are loaded by index (the core sets Codepoint).
+	static int SlugLoader_FontSrcGetGlyphIndexFromCodepoint(ImFontAtlas* atlas, ImFontConfig* src, ImWchar codepoint)
+	{
+		(void)atlas;
+		SlugLoaderFontData* fd = (SlugLoaderFontData*)src->FontLoaderData;
+		return stbtt_FindGlyphIndex(&fd->fontInfo, (int)codepoint);
+	}
+
+	static bool SlugLoader_FontSrcContainsGlyph(ImFontAtlas* atlas, ImFontConfig* src, int glyph_index)
+	{
+		(void)atlas;
+		SlugLoaderFontData* fd = (SlugLoaderFontData*)src->FontLoaderData;
+		return glyph_index > 0 && glyph_index < fd->fontInfo.numGlyphs;
+	}
+#else
 	static bool SlugLoader_FontSrcContainsGlyph(ImFontAtlas* atlas, ImFontConfig* src, ImWchar codepoint)
 	{
 		(void)atlas;
 		SlugLoaderFontData* fd = (SlugLoaderFontData*)src->FontLoaderData;
 		return stbtt_FindGlyphIndex(&fd->fontInfo, (int)codepoint) != 0;
 	}
+#endif
 
 	static bool SlugLoader_FontBakedInit(ImFontAtlas* atlas, ImFontConfig* src, ImFontBaked* baked, void*)
 	{
@@ -6882,12 +6900,22 @@ namespace ImWidgets {
 		return 0;
 	}
 
+#if IMGUI_VERSION_NUM >= 19300
+	static bool SlugLoader_FontBakedLoadGlyph(ImFontAtlas* atlas, ImFontConfig* src, ImFontBaked* baked, void*,
+	                                            int glyph_index, ImFontGlyph* out_glyph, float* out_advance_x)
+	{
+		SlugLoaderFontData* fd = (SlugLoaderFontData*)src->FontLoaderData;
+		int gi = glyph_index;
+		ImWchar const codepoint = 0; // the core sets the glyph's code point
+		if (gi <= 0) return false;
+#else
 	static bool SlugLoader_FontBakedLoadGlyph(ImFontAtlas* atlas, ImFontConfig* src, ImFontBaked* baked, void*,
 	                                            ImWchar codepoint, ImFontGlyph* out_glyph, float* out_advance_x)
 	{
 		SlugLoaderFontData* fd = (SlugLoaderFontData*)src->FontLoaderData;
 		int gi = stbtt_FindGlyphIndex(&fd->fontInfo, (int)codepoint);
 		if (gi == 0) return false;
+#endif
 
 		const float scale = fd->scaleFactor * baked->Size;
 		int advance, lsb;
@@ -6896,7 +6924,9 @@ namespace ImWidgets {
 		// Metrics-only mode
 		if (out_advance_x != NULL) { *out_advance_x = advance * scale; return true; }
 
+#if IMGUI_VERSION_NUM < 19300
 		out_glyph->Codepoint = codepoint;
+#endif
 		out_glyph->AdvanceX  = advance * scale;
 
 		// Check for color layers (COLR v0, COLR v1, SVG)
@@ -6994,6 +7024,9 @@ namespace ImWidgets {
 			loader.Name                      = "Slug";
 			loader.FontSrcInit               = SlugLoader_FontSrcInit;
 			loader.FontSrcDestroy            = SlugLoader_FontSrcDestroy;
+#if IMGUI_VERSION_NUM >= 19300
+			loader.FontSrcGetGlyphIndexFromCodepoint = SlugLoader_FontSrcGetGlyphIndexFromCodepoint;
+#endif
 			loader.FontSrcContainsGlyph      = SlugLoader_FontSrcContainsGlyph;
 			loader.FontBakedInit             = SlugLoader_FontBakedInit;
 			loader.FontBakedDestroy          = SlugLoader_FontBakedDestroy;
